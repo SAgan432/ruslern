@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { db, initDB, normalizeClassInfo, DB_LOCATION } from './db.js';
@@ -319,6 +320,12 @@ app.post('/api/submissions', (req, res) => {
       cheatStatus = 'SUSPICIOUS';
     }
 
+    const safeScore = Number(score || 0);
+    const safeTotal = Number(total || 0);
+    const computedAccuracy = typeof accuracy === 'number' && !Number.isNaN(accuracy)
+      ? accuracy
+      : (safeTotal > 0 ? Math.round((safeScore / safeTotal) * 100) : 0);
+
     const result = db.prepare(`
       INSERT INTO submissions (
         test_title, topic_id, student_id, student_name, class_name, assignment_id, variant_id,
@@ -327,19 +334,19 @@ app.post('/api/submissions', (req, res) => {
     `).run(
       testTitle || 'Проверочная работа',
       topicId || 'general',
-      studentId,
-      studentName,
+      studentId ?? null,
+      studentName || 'Ученик',
       resolvedClass,
       assignmentId || null,
       variantId ? String(variantId) : null,
-      score,
-      total,
-      accuracy,
-      tabSwitches,
-      copyAttempts,
-      suspiciousSpeedCount,
+      safeScore,
+      safeTotal,
+      computedAccuracy,
+      Number(tabSwitches || 0),
+      Number(copyAttempts || 0),
+      Number(suspiciousSpeedCount || 0),
       cheatStatus,
-      durationSeconds
+      Number(durationSeconds || 0)
     );
 
     const earnedXP = Math.max(5, score * 20);
@@ -987,12 +994,15 @@ app.get('/api/diagnostics/user/:id', (req, res) => {
       calcTopic('punktuacia', 'Пунктуация ОГЭ/ЕГЭ (№3–5, 16–21)', 'Запятые в ССП, СПП, БСП и при обособленных оборотах'),
     ];
 
-    const weakTopics = topicStats.filter(t => t.accuracy !== null && t.accuracy < 75);
-    const aiRecommendation = subs.length === 0
-      ? 'Вы ещё не сдали ни одной работы. Откройте «Решу ОГЭ / ЕГЭ» или «Тестирование» — диагностика автоматически построит вашу карту пробелов по реальным ошибкам!'
+    const testedTopics = topicStats.filter(t => t.accuracy !== null);
+    const weakTopics = testedTopics.filter(t => t.accuracy < 75);
+    const aiRecommendation = testedTopics.length === 0
+      ? 'По этим 6 темам пока нет ни одной сданной работы. Выберите любую тему ниже и пройдите короткий тест, чтобы построить реальную карту знаний!'
       : weakTopics.length > 0
-        ? `Выявлены пробелы в темах: ${weakTopics.map(t => t.title).join(', ')}. Нажмите «Отработать западающие темы», чтобы закрыть ошибки.`
-        : 'Отличная точность по сданным темам! Попробуйте полный вариант ОГЭ/ЕГЭ для проверки выносливости.';
+        ? `Выявлены пробелы в темах: ${weakTopics.map(t => t.title).join(', ')}. Нажмите «Сгенерировать работу над ошибками», чтобы закрыть ошибки.`
+        : testedTopics.length < topicStats.length
+          ? `Проверено тем: ${testedTopics.length} из ${topicStats.length}. По сданным темам ошибок почти нет, но для полной картины пройдите оставшиеся темы!`
+          : 'Отличная точность по всем 6 темам! Можно переходить к полному варианту ОГЭ/ЕГЭ.';
 
     return res.json({
       success: true,
@@ -1018,7 +1028,15 @@ app.use((req, res, next) => {
 export { app };
 
 if (process.argv[1] && process.argv[1].endsWith('index.js')) {
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 RusLearn Backend & SQLite Database running on http://localhost:${PORT}`);
+    const nets = os.networkInterfaces();
+    for (const name of Object.keys(nets)) {
+      for (const net of nets[name] || []) {
+        if (net.family === 'IPv4' && !net.internal) {
+          console.log(`📶 Доступ в локальной сети (без интернета): http://${net.address}:${PORT}`);
+        }
+      }
+    }
   });
 }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { sounds } from './sounds';
 import { EGE_FULL_VARIANT } from './egeData';
+import { SmartIcon } from './components/Visuals';
 
 export function FipiFormsPage({ store, setPage }) {
   const [activeTab, setActiveTab] = useState('blank1'); // 'blank1' | 'blank2' | 'keys'
@@ -27,7 +28,8 @@ export function FipiFormsPage({ store, setPage }) {
             onClick={handlePrint}
             className="btn-primary py-2 px-5 text-xs font-bold flex items-center gap-2 shadow-xl shadow-purple-600/40"
           >
-            <span>🖨️</span> Распечатать / Сохранить в PDF (A4)
+            <SmartIcon icon="print" size={15} />
+            <span>Распечатать / Сохранить в PDF (A4)</span>
           </button>
         </div>
       </div>
@@ -37,7 +39,8 @@ export function FipiFormsPage({ store, setPage }) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 mb-2">
-              <span>📄</span> Официальный стандарт ФИПИ • Формат А4
+              <SmartIcon icon="file" size={14} />
+              <span>Официальный стандарт ФИПИ • Формат А4</span>
             </div>
             <h1 className="text-2xl font-black text-white">
               Генератор официальных бланков ЕГЭ (№1 и №2)

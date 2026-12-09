@@ -1,11 +1,18 @@
 @echo off
 chcp 65001 > nul
-title РусЛёрн — Образовательная платформа
+title РусЛёрн — Автономная образовательная платформа (Офлайн)
 echo ========================================================
-echo  🚀 Запуск платформы РусЛёрн (Диск A:\ruslearn)
-echo  Сервер и база данных SQLite запускаются на http://localhost:3000
+echo   РусЛёрн — Офлайн-сервер и база данных SQLite
+echo   Локальный адрес: http://localhost:3000
+echo   Работает полностью без интернета!
 echo ========================================================
 echo.
 cd /d "%~dp0"
-npm run dev
+if not exist "dist\index.html" (
+  echo Сборка фронтенда для автономного запуска...
+  call npm run build
+)
+set PORT=3000
+start "" http://localhost:3000
+node server/index.js
 pause

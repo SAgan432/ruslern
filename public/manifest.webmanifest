@@ -1,0 +1,16 @@
+{
+  "name": "РусЛёрн — Платформа подготовки к ОГЭ и ЕГЭ",
+  "short_name": "РусЛёрн",
+  "description": "Автономная образовательная платформа по русскому языку (5–11 классы, ОГЭ, ЕГЭ)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f0f1a",
+  "theme_color": "#7c3aed",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

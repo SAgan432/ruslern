@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AUTHOR_ORIGINAL_FORMULAS } from './egeData';
 import { AntiCheatShield } from './AntiCheatShield';
 import { sounds } from './sounds';
+import { SmartIcon } from './components/Visuals';
 
 export function AuthorFormulasPage({ store }) {
   const { addXP } = store;
@@ -27,7 +28,8 @@ export function AuthorFormulasPage({ store }) {
         }}>
         <div className="max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-pink-500/20 text-pink-300 border border-pink-500/30 mb-3">
-            <span>🛡️</span> 100% Авторские формулы • Ноль плагиата • Без унылых правил
+            <SmartIcon icon="shield" size={14} />
+            <span>100% Авторские формулы • Ноль плагиата • Без унылых правил</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-white">
             Интерактивные <span className="gradient-text">формулы и блок-схемы</span> русского языка
@@ -56,7 +58,7 @@ export function AuthorFormulasPage({ store }) {
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-purple-300">
                   {formula.tag}
                 </span>
-                <span className="text-xs">{isSelected ? '⚡' : '📖'}</span>
+                <SmartIcon icon={isSelected ? 'zap' : 'book'} size={15} className="text-purple-300" />
               </div>
               <h3 className={`text-sm font-bold ${isSelected ? 'text-white' : 'text-gray-300'}`}>
                 {formula.title}

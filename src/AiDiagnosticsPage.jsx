@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { sounds } from './sounds';
 import { generateQuestions } from './data';
 import { AntiCheatShield } from './AntiCheatShield';
+import { SmartIcon, IconBox, AvatarBadge } from './components/Visuals';
 
 export function AiDiagnosticsPage({ store, setPage }) {
-  const { state, addXP, reportAntiCheat } = store;
+  const { state, addXP, submitTest } = store;
   const user = state.user;
 
   const [loading, setLoading] = useState(true);
@@ -13,6 +14,7 @@ export function AiDiagnosticsPage({ store, setPage }) {
 
   // Режим работы над ошибками
   const [workoutMode, setWorkoutMode] = useState(false);
+  const [activeWorkoutTopic, setActiveWorkoutTopic] = useState(null);
   const [workoutQuestions, setWorkoutQuestions] = useState([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
@@ -29,18 +31,18 @@ export function AiDiagnosticsPage({ store, setPage }) {
         setSelectedTopic(data.diagnostics.topics[0]);
       }
     } catch (e) {
-      // Fallback
+      // Fallback без выдуманных процентов
       setDiagnostics({
-        totalTests: 3,
-        criticalTopicsCount: 2,
-        aiRecommendation: 'Обнаружен систематический пробел в корнях с чередованием (РАСТ/РОС) и приставках ПРЕ/ПРИ. Рекомендуется пройти работу над ошибками.',
+        totalTests: 0,
+        criticalTopicsCount: 0,
+        aiRecommendation: 'По этим 6 темам пока нет сданных работ. Выберите любую тему ниже и пройдите короткий тест.',
         topics: [
-          { id: 'chered', title: 'Корни с чередованием', accuracy: 56, errors: 7, status: 'danger', detail: 'Ошибки в исключениях РАСТ/РОС (росток, отрасль) и МАК/МОК' },
-          { id: 'pre_pri', title: 'Приставки ПРЕ- и ПРИ-', accuracy: 64, errors: 5, status: 'warning', detail: 'Трудности с различением высшей степени (премилый) и приближения' },
-          { id: 'nn_suffixes', title: 'Н и НН в суффиксах', accuracy: 82, errors: 3, status: 'good', detail: 'Уверенно, редкие ошибки в кратких причастиях' },
-          { id: 'paronyms', title: 'Паронимы ФИПИ (ЕГЭ №5)', accuracy: 88, errors: 2, status: 'good', detail: 'Отличное различение пар (абонент/абонемент, сытый/сытный)' },
-          { id: 'orthoepy', title: 'Ударения ФИПИ (ЕГЭ №4)', accuracy: 72, errors: 6, status: 'warning', detail: 'Путаница в глаголах женского рода (бралА, но клАла)' },
-          { id: 'punctuation', title: 'Пунктуация в БСП и ССП', accuracy: 78, errors: 4, status: 'good', detail: 'Вводные слова и деепричастные обороты освоены' },
+          { id: 'chered', title: 'Корни с чередованием', accuracy: null, errors: 0, status: 'untested', detail: 'Ошибки в исключениях РАСТ/РОС (росток, отрасль) и МАК/МОК' },
+          { id: 'pristavki', title: 'Приставки ПРЕ- и ПРИ-', accuracy: null, errors: 0, status: 'untested', detail: 'Различение высшей степени (премилый) и приближения' },
+          { id: 'n_nn', title: 'Н и НН в суффиксах', accuracy: null, errors: 0, status: 'untested', detail: 'Краткие причастия, отглагольные прилагательные и исключения' },
+          { id: 'paronyms', title: 'Паронимы ФИПИ (ЕГЭ №5)', accuracy: null, errors: 0, status: 'untested', detail: 'Различение пар (абонент/абонемент, сытый/сытный)' },
+          { id: 'orfoepia', title: 'Ударения ФИПИ (ЕГЭ №4)', accuracy: null, errors: 0, status: 'untested', detail: 'Глаголы женского рода (бралА, но клАла)' },
+          { id: 'punktuacia', title: 'Пунктуация в БСП и ССП', accuracy: null, errors: 0, status: 'untested', detail: 'Запятые в ССП, СПП, БСП и при обособленных оборотах' },
         ]
       });
     } finally {
@@ -52,15 +54,23 @@ export function AiDiagnosticsPage({ store, setPage }) {
     fetchDiagnostics();
   }, [user]);
 
-  // Запуск работы над ошибками
-  const handleStartWorkout = () => {
+  // Запуск работы над ошибками (по выбранной теме или по слабым темам)
+  const handleStartWorkout = (topicObj = null) => {
     sounds.click();
-    // Собираем вопросы из западающих тем (chered, pristavki, orfoepia)
-    const qs1 = generateQuestions('chered', 'all', 3);
-    const qs2 = generateQuestions('pristavki', 'all', 3);
-    const combined = [...qs1, ...qs2].sort(() => Math.random() - 0.5);
+    const targetId = topicObj?.id || null;
+    setActiveWorkoutTopic(topicObj || null);
 
-    setWorkoutQuestions(combined);
+    let qs = [];
+    if (targetId) {
+      qs = generateQuestions(targetId, 'all', 5);
+    }
+    if (!qs || qs.length === 0) {
+      const qs1 = generateQuestions('chered', 'all', 3);
+      const qs2 = generateQuestions('pristavki', 'all', 3);
+      qs = [...qs1, ...qs2].sort(() => Math.random() - 0.5);
+    }
+
+    setWorkoutQuestions(qs);
     setCurrentIdx(0);
     setScore(0);
     setSelectedAnswer(null);
@@ -83,7 +93,7 @@ export function AiDiagnosticsPage({ store, setPage }) {
     }
   };
 
-  const handleNextWorkoutQ = () => {
+  const handleNextWorkoutQ = async () => {
     sounds.click();
     if (currentIdx + 1 < workoutQuestions.length) {
       setCurrentIdx(i => i + 1);
@@ -91,6 +101,21 @@ export function AiDiagnosticsPage({ store, setPage }) {
     } else {
       setIsFinished(true);
       sounds.levelUp();
+      if (submitTest) {
+        const topicId = activeWorkoutTopic?.id || 'chered';
+        const topicTitle = activeWorkoutTopic?.title || 'Работа над ошибками (ИИ-Диагност)';
+        const pct = workoutQuestions.length > 0 ? Math.round((score / workoutQuestions.length) * 100) : 0;
+        await submitTest({
+          topicId,
+          testTitle: `Диагностика: ${topicTitle}`,
+          score,
+          total: workoutQuestions.length,
+          accuracy: pct,
+          tabSwitches: 0,
+          copyAttempts: 0,
+        });
+        await fetchDiagnostics();
+      }
     }
   };
 
@@ -201,7 +226,8 @@ export function AiDiagnosticsPage({ store, setPage }) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 mb-2">
-              <span>🧠</span> ИИ-Диагностика знаний в реальном времени
+              <SmartIcon icon="brain" size={14} />
+              <span>ИИ-Диагностика знаний в реальном времени</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white">
               Персональная <span className="gradient-text">тепловая карта пробелов</span>
@@ -212,10 +238,11 @@ export function AiDiagnosticsPage({ store, setPage }) {
           </div>
 
           <button
-            onClick={handleStartWorkout}
+            onClick={() => handleStartWorkout(null)}
             className="btn-primary py-3.5 px-6 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-2 shadow-xl shadow-purple-600/40 shrink-0"
           >
-            <span>⚡</span> Сгенерировать работу над ошибками
+            <SmartIcon icon="zap" size={16} />
+            <span>Сгенерировать работу над ошибками</span>
           </button>
         </div>
       </div>
@@ -223,9 +250,7 @@ export function AiDiagnosticsPage({ store, setPage }) {
       {/* AI Recommendation Alert */}
       {diagnostics && (
         <div className="card p-5 border-amber-500/40 bg-amber-950/20 flex items-start gap-4">
-          <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xl flex items-center justify-center shrink-0">
-            🤖
-          </div>
+          <AvatarBadge avatar="bot" size={42} />
           <div className="space-y-1">
             <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">
               Заключение ИИ-репетитора РусЛёрн:
@@ -305,20 +330,31 @@ export function AiDiagnosticsPage({ store, setPage }) {
 
           <div className="grid sm:grid-cols-2 gap-4 text-xs">
             <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
-              <div className="font-bold text-rose-400">🚨 Выявленные ошибки:</div>
-              <p className="text-gray-300">{selectedTopic.detail}</p>
+              <div className="font-bold text-rose-400 flex items-center gap-1.5">
+                <SmartIcon icon={selectedTopic.status === 'untested' ? 'warn' : 'alert'} size={14} />
+                <span>{selectedTopic.status === 'untested' ? 'Статус темы:' : 'На что обратить внимание:'}</span>
+              </div>
+              <p className="text-gray-300">
+                {selectedTopic.status === 'untested'
+                  ? 'Эта тема ещё не проверялась. Нажмите кнопку ниже, чтобы пройти короткий тест и получить реальную оценку.'
+                  : selectedTopic.detail}
+              </p>
             </div>
             <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
-              <div className="font-bold text-emerald-400">💡 Решение от РусЛёрн:</div>
+              <div className="font-bold text-emerald-400 flex items-center gap-1.5">
+                <SmartIcon icon="idea" size={14} />
+                <span>Решение от РусЛёрн:</span>
+              </div>
               <p className="text-gray-300">Используйте алгоритмическую блок-схему из раздела «Формулы». Нажмите кнопку ниже для целевой отработки.</p>
             </div>
           </div>
 
           <button
-            onClick={handleStartWorkout}
+            onClick={() => handleStartWorkout(selectedTopic)}
             className="btn-primary w-full py-3 text-xs font-bold flex items-center justify-center gap-2"
           >
-            <span>🎯</span> Отработать только эту тему (+50 XP)
+            <SmartIcon icon="target" size={16} />
+            <span>{selectedTopic.status === 'untested' ? 'Пройти проверку по этой теме (+50 XP)' : 'Отработать только эту тему (+50 XP)'}</span>
           </button>
         </div>
       )}

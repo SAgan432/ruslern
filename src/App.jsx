@@ -22,6 +22,8 @@ import { ReshuOgePage } from './ReshuOgePage';
 import { StudentsManagementPage, AssignmentsHubPage, LeaderboardPage } from './ModerationAndAssignments';
 import { SettingsModal } from './SettingsModal';
 import { AntiCheatShield, AntiCheatWatermark } from './AntiCheatShield';
+import { BrandLogo, AvatarBadge, SmartIcon, IconBox } from './components/Visuals';
+import { downloadElementAsPdf, formatRuleLines } from './utils/pdfExport';
 import './index.css';
 
 // =============================================================================
@@ -130,9 +132,9 @@ function AuthView({ store }) {
 
       {/* Brand Header */}
       <div className="text-center mb-6 max-w-xl">
-        <div className="inline-block p-4 rounded-3xl mb-3 shadow-2xl"
+        <div className="inline-flex items-center justify-center p-3 rounded-3xl mb-3 shadow-2xl"
           style={{ background: 'linear-gradient(135deg, rgba(124,58,237,0.3), rgba(236,72,153,0.3))', border: '1px solid rgba(124,58,237,0.5)' }}>
-          <span className="text-4xl sm:text-5xl">📚</span>
+          <BrandLogo size={56} />
         </div>
         <h1 className="text-4xl sm:text-6xl font-black mb-2">
           <span className="gradient-text">РусЛёрн</span>
@@ -468,6 +470,12 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
   ];
 
   const handleNavClick = (tabId) => {
+    if (window.__RUSLEARN_SHIELD_ACTIVE && tabId !== page) {
+      setDrawerOpen(false);
+      setMoreMenuOpen(false);
+      window.dispatchEvent(new CustomEvent('ruslearn-nav-blocked', { detail: { target: tabId } }));
+      return;
+    }
     sounds.click();
     setPage(tabId);
     setDrawerOpen(false);
@@ -488,10 +496,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
             onClick={() => handleNavClick('home')}
             className="flex items-center gap-2 group text-left"
           >
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center text-lg font-black text-white shadow-lg transition-transform group-hover:scale-105"
-              style={{ background: 'linear-gradient(135deg, #7c3aed, #ec4899)' }}>
-              Р
-            </div>
+            <BrandLogo size={36} className="shadow-lg transition-transform group-hover:scale-105" />
             <div>
               <div className="text-base font-black tracking-tight gradient-text whitespace-nowrap">РусЛёрн</div>
               <div className="text-[10px] text-gray-400 -mt-1 hidden 2xl:block whitespace-nowrap">ОГЭ / ЕГЭ · СОШ №40</div>
@@ -506,7 +511,8 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
               color: isTeacher ? '#f472b6' : '#93c5fd'
             }}
           >
-            <span>{isTeacher ? '👩‍🏫 Учитель' : `🧑‍🎓 ${user?.class_name || 'Ученик'}`}</span>
+            <SmartIcon icon={isTeacher ? 'grad' : 'user'} size={13} />
+            <span>{isTeacher ? 'Учитель' : (user?.class_name || 'Ученик')}</span>
           </div>
         </div>
 
@@ -526,7 +532,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
                 border: '1px solid rgba(124,58,237,0.6)',
               } : {}}
             >
-              <span>{tab.icon}</span>
+              <SmartIcon icon={tab.icon} size={15} />
               <span>{tab.label}</span>
               {tab.badge > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-black">
@@ -546,8 +552,9 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
                   : 'bg-white/5 text-purple-200 border-white/15 hover:bg-white/10'
               }`}
             >
-              <span>📂 Все разделы</span>
-              <span className="text-[10px]">{moreMenuOpen ? '▲' : '▼'}</span>
+              <SmartIcon icon="📂" size={14} />
+              <span>Все разделы</span>
+              <SmartIcon icon={moreMenuOpen ? 'up' : 'down'} size={13} />
             </button>
 
             {moreMenuOpen && (
@@ -566,7 +573,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
                         }`}
                       >
                         <span className="flex items-center gap-2 truncate">
-                          <span>{it.icon}</span>
+                          <SmartIcon icon={it.icon} size={14} className="shrink-0 text-purple-300" />
                           <span className="truncate">{it.label}</span>
                         </span>
                         {it.badge > 0 && (
@@ -604,7 +611,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
             className="p-2 rounded-xl text-gray-300 hover:text-white bg-white/5"
             title={state.sound ? 'Звук включен' : 'Звук выключен'}
           >
-            {state.sound !== false ? '🔊' : '🔇'}
+            <SmartIcon icon={state.sound !== false ? 'sound' : 'mute'} size={16} />
           </button>
 
           <button
@@ -612,18 +619,18 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
             className="p-2 rounded-xl text-gray-300 hover:text-white bg-white/5"
             title="Настройки темы, озвучки и пароля"
           >
-            ⚙️
+            <SmartIcon icon="settings" size={16} />
           </button>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-xs">
-            <span>{user?.avatar || '👤'}</span>
+            <AvatarBadge avatar={user?.avatar} role={user?.role} size={22} />
             <span className="font-semibold text-gray-100 hidden sm:inline max-w-[130px] truncate">{user?.name}</span>
             <button
               onClick={logout}
               className="text-gray-400 hover:text-rose-400 p-1"
               title="Выйти из аккаунта"
             >
-              🚪
+              <SmartIcon icon="logout" size={15} />
             </button>
           </div>
         </div>
@@ -640,7 +647,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
               page === tab.id && !drawerOpen ? 'text-purple-400' : 'text-gray-400'
             }`}
           >
-            <span className="text-xl leading-none mb-0.5">{tab.icon}</span>
+            <SmartIcon icon={tab.icon} size={20} className="mb-0.5" />
             <span className="truncate max-w-[70px]">{tab.label}</span>
             {tab.badge > 0 && (
               <span className="absolute top-1.5 right-3 px-1.5 rounded-full bg-rose-500 text-white text-[9px] font-black">
@@ -656,7 +663,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
             drawerOpen ? 'text-pink-400' : 'text-gray-400'
           }`}
         >
-          <span className="text-xl leading-none mb-0.5">{drawerOpen ? '✕' : '☰'}</span>
+          <SmartIcon icon={drawerOpen ? 'close' : 'menu'} size={20} className="mb-0.5" />
           <span>{drawerOpen ? 'Закрыть' : 'Меню'}</span>
         </button>
       </div>
@@ -670,7 +677,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
 
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2.5">
-                <span className="text-3xl">{user?.avatar || '🧑‍🎓'}</span>
+                <AvatarBadge avatar={user?.avatar} role={user?.role} size={38} />
                 <div>
                   <div className="font-bold text-white text-sm">{user?.name}</div>
                   <div className="text-xs text-purple-300">
@@ -693,7 +700,7 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
                         page === tab.id ? 'bg-purple-900/50 border-purple-400 text-white font-bold' : 'bg-white/5 border-white/10 text-gray-200'
                       }`}
                     >
-                      <span className="text-lg shrink-0">{tab.icon}</span>
+                      <SmartIcon icon={tab.icon} size={18} className="shrink-0 text-purple-300" />
                       <span className="text-xs font-semibold leading-tight">{tab.label}</span>
                     </button>
                   ))}
@@ -704,15 +711,17 @@ function Navbar({ page, setPage, store, onOpenSettings, pendingAssignmentsCount 
             <div className="pt-2 border-t border-white/10 flex items-center gap-2">
               <button
                 onClick={() => { if (onOpenSettings) onOpenSettings(); setDrawerOpen(false); }}
-                className="flex-1 py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-purple-200"
+                className="flex-1 py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-purple-200 flex items-center justify-center gap-1.5"
               >
-                ⚙️ Тема, голос и пароль
+                <SmartIcon icon="settings" size={14} />
+                <span>Тема, голос и пароль</span>
               </button>
               <button
                 onClick={logout}
-                className="py-3 px-4 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs font-bold text-rose-200"
+                className="py-3 px-4 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs font-bold text-rose-200 flex items-center gap-1.5"
               >
-                🚪 Выйти
+                <SmartIcon icon="logout" size={14} />
+                <span>Выйти</span>
               </button>
             </div>
           </div>
@@ -1146,7 +1155,7 @@ function StudentHome({ store, setPage, pendingAssignments = [], onLaunchAssignme
         }}>
         <div className="relative z-10 max-w-2xl">
           <div className="flex items-center gap-3 mb-2">
-            <span className="text-4xl">{user?.avatar || '🧑‍🎓'}</span>
+            <AvatarBadge avatar={user?.avatar} role={user?.role} size={54} />
             <div>
               <div className="inline-block px-2.5 py-0.5 rounded-lg bg-blue-500/25 border border-blue-400/40 text-blue-200 text-xs font-bold mb-1">
                 {user?.class_name ? `${user.class_name} класс` : 'Ученик'}
@@ -1177,7 +1186,7 @@ function StudentHome({ store, setPage, pendingAssignments = [], onLaunchAssignme
           style={{ background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.35), rgba(15, 15, 26, 0.95))' }}
         >
           <div className="flex items-start justify-between mb-3">
-            <span className="text-4xl">📘</span>
+            <IconBox icon="📘" size={24} boxClass="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/40 text-blue-300" />
             <span className="badge bg-blue-500/25 text-blue-200 border border-blue-400/40 text-xs font-bold">
               Как на Решу ОГЭ!
             </span>
@@ -1197,7 +1206,7 @@ function StudentHome({ store, setPage, pendingAssignments = [], onLaunchAssignme
           style={{ background: 'linear-gradient(135deg, rgba(88, 28, 135, 0.4), rgba(15, 15, 26, 0.95))' }}
         >
           <div className="flex items-start justify-between mb-3">
-            <span className="text-4xl">🎯</span>
+            <IconBox icon="🎯" size={24} boxClass="w-12 h-12 rounded-2xl bg-purple-500/20 border border-purple-400/40 text-purple-300" />
             <span className="badge bg-purple-500/20 text-purple-300 border border-purple-500/40 text-xs font-bold">
               27 заданий ЕГЭ
             </span>
@@ -1215,7 +1224,8 @@ function StudentHome({ store, setPage, pendingAssignments = [], onLaunchAssignme
       {/* Понятная сетка тренажёров */}
       <div>
         <h2 className="text-lg sm:text-xl font-bold mb-3 flex items-center gap-2">
-          <span>⚡</span> Полезные тренажёры и игры
+          <SmartIcon icon="⚡" size={20} className="text-amber-400" />
+          <span>Полезные тренажёры и игры</span>
         </h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
@@ -1235,7 +1245,7 @@ function StudentHome({ store, setPage, pendingAssignments = [], onLaunchAssignme
             >
               <div className={`absolute inset-0 bg-gradient-to-br ${item.grad} opacity-15 group-hover:opacity-25 transition-opacity`} />
               <div className="relative z-10">
-                <div className="text-2xl sm:text-3xl mb-1.5">{item.icon}</div>
+                <IconBox icon={item.icon} size={20} boxClass="w-10 h-10 rounded-xl bg-white/10 border border-white/15 text-white mb-2.5" />
                 <div className="font-bold text-white text-sm">{item.title}</div>
                 <div className="text-xs text-gray-300 mt-1 line-clamp-2">{item.desc}</div>
               </div>
@@ -1262,10 +1272,13 @@ function TeacherCabinet({ store, setPage }) {
         }}>
         <div className="relative z-10">
           <span className="badge bg-pink-500/20 text-pink-200 text-xs mb-2">Кабинет руководителя</span>
-          <h1 className="text-2xl sm:text-4xl font-black text-white">
-            {user?.name} {user?.avatar || '👩‍🏫'}
-          </h1>
-          <p className="text-gray-200 text-xs sm:text-sm mt-1">
+          <div className="flex items-center gap-3 mt-1">
+            <AvatarBadge avatar={user?.avatar} role="teacher" size={48} />
+            <h1 className="text-2xl sm:text-4xl font-black text-white">
+              {user?.name}
+            </h1>
+          </div>
+          <p className="text-gray-200 text-xs sm:text-sm mt-2">
             Управление классами, модерация никнеймов, предупреждения, выдача вариантов ОГЭ/ЕГЭ и монитор честности SQLite.
           </p>
         </div>
@@ -1288,7 +1301,7 @@ function TeacherCabinet({ store, setPage }) {
             onClick={() => { sounds.click(); setPage(tool.page); }}
             className="card p-5 text-left hover:border-pink-500/50 hover:scale-[1.01] transition-all"
           >
-            <div className="text-3xl mb-2">{tool.icon}</div>
+            <IconBox icon={tool.icon} size={22} boxClass="w-11 h-11 rounded-2xl bg-pink-500/15 border border-pink-400/30 text-pink-300 mb-3" />
             <h3 className="font-bold text-base text-white">{tool.title}</h3>
             <p className="text-xs text-gray-300 mt-1">{tool.desc}</p>
           </button>
@@ -1306,6 +1319,44 @@ function PamyatkiPage({ setPage }) {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('Все');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const singlePrintRef = useRef(null);
+  const allPrintRef = useRef(null);
+
+  const handleDownloadPdf = async (refEl, fileTitle) => {
+    if (!refEl?.current || downloadingPdf) return;
+    sounds.click();
+    setDownloadingPdf(true);
+    try {
+      const safeName = (fileTitle || 'pamyatka')
+        .replace(/[^\p{L}\p{N}_-]+/gu, '_')
+        .replace(/^_+|_+$/g, '');
+      await downloadElementAsPdf(refEl.current, `${safeName || 'pamyatka'}.pdf`);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const renderCleanContent = (text) => {
+    const lines = formatRuleLines(text);
+    return (
+      <div className="space-y-1.5 text-sm leading-relaxed text-black">
+        {lines.map((tokens, idx) => (
+          <div key={idx} className={tokens.length === 1 && tokens[0].value === '' ? 'h-2' : ''}>
+            {tokens.map((t, j) =>
+              t.type === 'bold' ? (
+                <strong key={j} className="font-bold text-black">{t.value}</strong>
+              ) : t.type === 'italic' ? (
+                <em key={j} className="italic">{t.value}</em>
+              ) : (
+                <span key={j}>{t.value}</span>
+              )
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   const categories = ['Все', 'Разборы', 'Орфография', 'Пунктуация', 'ЕГЭ', 'Экзамены', 'Экспертиза'];
 
@@ -1320,39 +1371,102 @@ function PamyatkiPage({ setPage }) {
   if (selected) {
     return (
       <div className="max-w-4xl mx-auto space-y-6 animate-fadeIn">
-        <button
-          onClick={() => { sounds.click(); setSelected(null); }}
-          className="flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors"
-        >
-          ← Вернуться ко всем памяткам
-        </button>
-
-        <div className={`rounded-3xl p-8 bg-gradient-to-br ${selected.color} text-white relative overflow-hidden shadow-2xl`}>
-          <div className="relative z-10">
-            <span className="text-5xl block mb-3">{selected.icon}</span>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="badge bg-black/30 text-white text-xs">{selected.grade} класс</span>
-              <span className="badge bg-black/30 text-white text-xs">{selected.category}</span>
+        {/* Печатная A4-версия памятки для сохранения в PDF и печати */}
+        <div ref={singlePrintRef} className="printable-area hidden print:block text-black bg-white p-6 space-y-5">
+          <div className="border-b-2 border-black pb-3 flex items-start justify-between gap-4">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-gray-600">
+                РусЛёрн • МАОУ СОШ № 40 • Памятка по русскому языку
+              </div>
+              <h1 className="text-2xl font-black text-black mt-1">{selected.title}</h1>
+              <p className="text-xs text-gray-700 mt-1">{selected.shortDesc}</p>
             </div>
-            <h1 className="text-3xl font-black mb-2">{selected.title}</h1>
-            <p className="text-white/80 text-sm max-w-2xl">{selected.shortDesc}</p>
+            <div className="text-right text-xs font-bold shrink-0 border border-black px-3 py-1.5 rounded">
+              <div>{selected.grade} класс</div>
+              <div className="uppercase text-[10px] text-gray-600">{selected.category}</div>
+            </div>
+          </div>
+
+          {selected.rules && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-gray-700">Ключевые тезисы:</div>
+              <div className="grid grid-cols-2 gap-2">
+                {selected.rules.map((r, i) => (
+                  <div key={i} className="border border-gray-400 rounded p-2.5 text-xs font-semibold text-black print-avoid-break">
+                    {i + 1}. {r.text}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="border-t border-gray-300 pt-4">
+            {renderCleanContent(selected.content)}
+          </div>
+
+          <div className="border-t border-gray-300 pt-2 text-[10px] text-gray-500 flex justify-between">
+            <span>Платформа «РусЛёрн» (автономная версия)</span>
+            <span>Подготовка к ОГЭ и ЕГЭ</span>
           </div>
         </div>
 
-        {selected.rules && (
-          <div className="grid sm:grid-cols-2 gap-3">
-            {selected.rules.map((r, i) => (
-              <div key={i} className="card p-3 flex items-center gap-3">
-                <span className="text-2xl">{r.emoji}</span>
-                <span className="text-xs font-semibold text-gray-200">{r.text}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        {/* Экранный интерфейс */}
+        <div className="no-print space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              onClick={() => { sounds.click(); setSelected(null); }}
+              className="flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors"
+            >
+              <SmartIcon icon="left" size={16} />
+              <span>Вернуться ко всем памяткам</span>
+            </button>
 
-        <div className="card space-y-4 leading-relaxed">
-          <div className="prose prose-invert max-w-none text-gray-200 text-sm space-y-3 whitespace-pre-line">
-            {selected.content}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => handleDownloadPdf(singlePrintRef, selected.title)}
+                disabled={downloadingPdf}
+                className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-2 disabled:opacity-60"
+              >
+                <SmartIcon icon="pdf" size={15} />
+                <span>{downloadingPdf ? 'Создание PDF...' : 'Скачать PDF'}</span>
+              </button>
+              <button
+                onClick={() => { sounds.click(); window.print(); }}
+                className="btn-secondary py-2 px-4 text-xs font-bold flex items-center gap-2"
+              >
+                <SmartIcon icon="print" size={15} />
+                <span>Распечатать</span>
+              </button>
+            </div>
+          </div>
+
+          <div className={`rounded-3xl p-8 bg-gradient-to-br ${selected.color} text-white relative overflow-hidden shadow-2xl`}>
+            <div className="relative z-10">
+              <IconBox icon={selected.icon} size={28} boxClass="w-14 h-14 rounded-2xl bg-black/25 border border-white/20 text-white mb-4" />
+              <div className="flex items-center gap-2 mb-2">
+                <span className="badge bg-black/30 text-white text-xs">{selected.grade} класс</span>
+                <span className="badge bg-black/30 text-white text-xs">{selected.category}</span>
+              </div>
+              <h1 className="text-3xl font-black mb-2">{selected.title}</h1>
+              <p className="text-white/80 text-sm max-w-2xl">{selected.shortDesc}</p>
+            </div>
+          </div>
+
+          {selected.rules && (
+            <div className="grid sm:grid-cols-2 gap-3">
+              {selected.rules.map((r, i) => (
+                <div key={i} className="card p-3 flex items-center gap-3">
+                  <IconBox icon={r.emoji} size={18} boxClass="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-400/30 text-purple-300" />
+                  <span className="text-xs font-semibold text-gray-200">{r.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="card space-y-4 leading-relaxed">
+            <div className="prose prose-invert max-w-none text-gray-200 text-sm space-y-3 whitespace-pre-line">
+              {selected.content}
+            </div>
           </div>
         </div>
       </div>
@@ -1361,58 +1475,102 @@ function PamyatkiPage({ setPage }) {
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-white">📖 База памяток и правил</h1>
-          <p className="text-gray-400 text-sm">Сквозная база знаний с 5 по 11 класс, разборы и экзаменационные блоки</p>
+      {/* Печатный сборник выбранных памяток в PDF */}
+      <div ref={allPrintRef} className="printable-area hidden print:block text-black bg-white p-6 space-y-6">
+        <div className="border-b-2 border-black pb-3">
+          <div className="text-xs font-bold uppercase tracking-widest text-gray-600">
+            РусЛёрн • Сборник памяток и правил ({category})
+          </div>
+          <h1 className="text-2xl font-black text-black mt-1">База знаний по русскому языку (5–11 классы)</h1>
         </div>
-
-        <input
-          type="text"
-          className="input-field py-2 text-sm md:w-72"
-          placeholder="Поиск по правилам..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
-      </div>
-
-      <div className="flex gap-2 overflow-x-auto pb-2">
-        {categories.map(cat => (
-          <button
-            key={cat}
-            onClick={() => { sounds.click(); setCategory(cat); }}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
-              category === cat ? 'bg-purple-600 text-white shadow-lg' : 'bg-white/5 text-gray-400 hover:text-white'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.map(p => (
-          <div
-            key={p.id}
-            onClick={() => { sounds.click(); setSelected(p); }}
-            className="card p-5 cursor-pointer hover:border-purple-500/50 hover:scale-[1.01] transition-all flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-start justify-between mb-3">
-                <span className="text-3xl">{p.icon}</span>
-                <span className="badge text-[10px] bg-white/10 text-gray-300">{p.grade} класс</span>
-              </div>
-              <h3 className="font-bold text-base text-white mb-1">{p.title}</h3>
-              <div className="text-[11px] font-semibold text-purple-400 uppercase tracking-wider mb-2">{p.category}</div>
-              <p className="text-xs text-gray-400 line-clamp-3">{p.shortDesc}</p>
+        {filtered.map((p, idx) => (
+          <div key={p.id} className={`space-y-3 pb-5 border-b border-gray-300 print-avoid-break ${idx > 0 && idx % 2 === 0 ? 'print-page-break' : ''}`}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black text-black">{idx + 1}. {p.title}</h2>
+              <span className="text-xs font-bold border border-black px-2 py-0.5 rounded">{p.grade} кл. • {p.category}</span>
             </div>
-
-            <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-xs text-purple-300 font-semibold">
-              <span>Открыть памятку</span>
-              <span>→</span>
-            </div>
+            <p className="text-xs text-gray-700">{p.shortDesc}</p>
+            {renderCleanContent(p.content)}
           </div>
         ))}
+      </div>
+
+      <div className="no-print space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-black text-white flex items-center gap-2.5">
+              <IconBox icon="📖" size={24} boxClass="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-400/30 text-purple-300" />
+              <span>База памяток и правил</span>
+            </h1>
+            <p className="text-gray-400 text-sm mt-1">Сквозная база знаний с 5 по 11 класс, разборы и экзаменационные блоки</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              className="input-field py-2 text-sm md:w-64"
+              placeholder="Поиск по правилам..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            <button
+              onClick={() => handleDownloadPdf(allPrintRef, `Памятки_${category}`)}
+              disabled={downloadingPdf}
+              className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+              title="Скачать все отфильтрованные памятки одним PDF-файлом"
+            >
+              <SmartIcon icon="pdf" size={15} />
+              <span>{downloadingPdf ? 'Создание PDF...' : 'Скачать PDF'}</span>
+            </button>
+            <button
+              onClick={() => { sounds.click(); window.print(); }}
+              className="btn-secondary py-2 px-4 text-xs font-bold flex items-center gap-1.5 shrink-0"
+              title="Распечатать на принтере"
+            >
+              <SmartIcon icon="print" size={15} />
+              <span>Распечатать</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto pb-2">
+          {categories.map(cat => (
+            <button
+              key={cat}
+              onClick={() => { sounds.click(); setCategory(cat); }}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                category === cat ? 'bg-purple-600 text-white shadow-lg' : 'bg-white/5 text-gray-400 hover:text-white'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map(p => (
+            <div
+              key={p.id}
+              onClick={() => { sounds.click(); setSelected(p); }}
+              className="card p-5 cursor-pointer hover:border-purple-500/50 hover:scale-[1.01] transition-all flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-start justify-between mb-3">
+                  <IconBox icon={p.icon} size={20} boxClass="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/30 text-purple-300" />
+                  <span className="badge text-[10px] bg-white/10 text-gray-300">{p.grade} класс</span>
+                </div>
+                <h3 className="font-bold text-base text-white mb-1">{p.title}</h3>
+                <div className="text-[11px] font-semibold text-purple-400 uppercase tracking-wider mb-2">{p.category}</div>
+                <p className="text-xs text-gray-400 line-clamp-3">{p.shortDesc}</p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-xs text-purple-300 font-semibold">
+                <span>Открыть и скачать PDF</span>
+                <SmartIcon icon="right" size={14} />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -2163,7 +2321,7 @@ function AchievementsPage({ store }) {
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-fadeIn">
       <div className="text-center space-y-2">
-        <div className="inline-block p-3 rounded-2xl bg-amber-500/20 text-3xl mb-1">🏆</div>
+        <IconBox icon="🏆" size={28} boxClass="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-400/30 text-amber-300 mx-auto mb-2" />
         <h1 className="text-3xl font-black text-white">Достижения и трофеи</h1>
         <p className="text-gray-400 text-sm">
           Разблокировано {unlocked.length} из {ACHIEVEMENTS.length} наград
@@ -2182,7 +2340,11 @@ function AchievementsPage({ store }) {
                   : 'border-white/5 opacity-50 bg-white/5'
               }`}
             >
-              <div className="text-4xl">{isDone ? ach.icon : '🔒'}</div>
+              <IconBox
+                icon={isDone ? ach.icon : '🔒'}
+                size={24}
+                boxClass={`w-12 h-12 rounded-2xl border ${isDone ? 'bg-amber-500/20 border-amber-400/40 text-amber-300' : 'bg-white/5 border-white/10 text-gray-500'}`}
+              />
               <div className="flex-1">
                 <div className="flex items-center justify-between">
                   <h3 className={`font-bold text-sm ${isDone ? 'text-amber-300' : 'text-gray-400'}`}>
@@ -2430,7 +2592,7 @@ export default function App() {
       />
 
       <footer className="relative z-10 py-6 text-center text-xs text-gray-500 border-t border-white/5 no-print mb-16 lg:mb-0">
-        РусЛёрн · МАОУ СОШ № 40 · База данных SQLite, Решу ОГЭ/ЕГЭ и AntiCheat 2.0 · 2026/2027
+        AntiCheat 2.0 · 2026/2027
       </footer>
     </div>
   );

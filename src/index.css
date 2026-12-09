@@ -54,7 +54,7 @@
   }
 
   body {
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     background: var(--color-bg);
     color: var(--text-primary);
     min-height: 100vh;
@@ -208,12 +208,23 @@ button, a, input, select, textarea {
   animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Print Styles: идеальный бланк ФИПИ А4 */
+/* Print Styles: идеальный бланк ФИПИ А4 и памятки в PDF */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
 @media print {
-  body {
+  html, body, #root, .min-h-screen {
     background: white !important;
     color: black !important;
     font-size: 11pt;
+    min-height: auto !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   nav, .particles, .no-print, button, .btn-primary, .btn-secondary, footer, header {
@@ -229,6 +240,12 @@ button, a, input, select, textarea {
     margin: 0 !important;
     color: black !important;
     background: white !important;
+    box-shadow: none !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-page-break {

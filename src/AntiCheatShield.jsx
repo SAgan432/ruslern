@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { sounds } from './sounds';
+import { IconBox, SmartIcon } from './components/Visuals';
 
 // Полноэкранный динамический водяной знак с ФИО, классом, ID и временем
 export function AntiCheatWatermark({ user }) {
@@ -35,23 +36,10 @@ export function AntiCheatShield({
   const isTeacher = user?.role === 'teacher';
   const sessionKey = `ruslearn_ac_${user?.id || 'guest'}`;
 
-  // Восстановление счётчика нарушений, если ученик пытался перезагрузить или закрыть браузер!
+  // Не блокируем при перезагрузке страницы или переходе между разделами, чтобы не зависать
   const [initialRecovery] = useState(() => {
-    if (isTeacher || typeof localStorage === 'undefined') {
-      return { tabs: 0, copies: 0, hadExit: false };
-    }
     try {
-      const raw = localStorage.getItem(sessionKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.active && parsed.activityName === activityName) {
-          return {
-            tabs: (parsed.tabSwitches || 0) + 1,
-            copies: parsed.copyAttempts || 0,
-            hadExit: true,
-          };
-        }
-      }
+      localStorage.removeItem(sessionKey);
     } catch {}
     return { tabs: 0, copies: 0, hadExit: false };
   });
@@ -79,6 +67,8 @@ export function AntiCheatShield({
   const isFinishedRef = useRef(isFinished);
   const needsFsRef = useRef(needsFullscreenStart);
   const wasFullscreenRef = useRef(false);
+  const isUnloadingRef = useRef(false);
+  const isResettingRef = useRef(false);
   const initialSizeRef = useRef({
     w: typeof window !== 'undefined' ? window.innerWidth : 1200,
     h: typeof window !== 'undefined' ? window.innerHeight : 800,
@@ -87,6 +77,15 @@ export function AntiCheatShield({
   useEffect(() => { isPausedRef.current = isPaused; }, [isPaused]);
   useEffect(() => { isFinishedRef.current = isFinished; }, [isFinished]);
   useEffect(() => { needsFsRef.current = needsFullscreenStart; }, [needsFullscreenStart]);
+
+  // Сообщаем глобально, что идёт защищённый тест (блокирует переходы по меню сайта и к памяткам)
+  useEffect(() => {
+    const active = !isTeacher && !isFinished && !needsFullscreenStart;
+    window.__RUSLEARN_SHIELD_ACTIVE = active;
+    return () => {
+      window.__RUSLEARN_SHIELD_ACTIVE = false;
+    };
+  }, [isTeacher, isFinished, needsFullscreenStart]);
 
   // Логируем аварийный перезаход из initialRecovery один раз
   useEffect(() => {
@@ -98,9 +97,21 @@ export function AntiCheatShield({
     }
   }, []);
 
+  // Если пользователь просто перешёл на другую страницу внутри сайта (SPA unmount),
+  // а не закрыл/обновил браузер — очищаем сессию античита, чтобы не было ложного «побега».
+  useEffect(() => {
+    return () => {
+      if (!isUnloadingRef.current && typeof localStorage !== 'undefined') {
+        try {
+          localStorage.removeItem(sessionKey);
+        } catch {}
+      }
+    };
+  }, [sessionKey]);
+
   // Сохранение активной сессии в localStorage (чтобы F5 / закрытие браузера не обнуляло счётчик)
   useEffect(() => {
-    if (isTeacher || typeof localStorage === 'undefined') return;
+    if (isTeacher || typeof localStorage === 'undefined' || isResettingRef.current) return;
     if (isFinished) {
       localStorage.removeItem(sessionKey);
       // Выходим из полноэкранного режима по окончании
@@ -252,6 +263,8 @@ export function AntiCheatShield({
     };
 
     const handleBeforeUnload = (e) => {
+      if (isResettingRef.current) return;
+      isUnloadingRef.current = true;
       // Предупреждаем браузер при попытке закрытия/обновления + шлём Beacon учителю
       if (reportAntiCheat) {
         reportAntiCheat('BROWSER_EXIT', `${activityName}: Попытка закрыть вкладку или обновить браузер`, true);
@@ -263,6 +276,8 @@ export function AntiCheatShield({
     };
 
     const handlePageHide = () => {
+      if (isResettingRef.current) return;
+      isUnloadingRef.current = true;
       triggerViolation('BROWSER_EXIT', 'Выход или закрытие браузера во время задания', true);
     };
 
@@ -307,10 +322,15 @@ export function AntiCheatShield({
       }
     };
 
+    const handleNavBlocked = () => {
+      triggerViolation('MENU_ESCAPE', 'Во время теста запрещено переходить по меню сайта и открывать памятки');
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('ruslearn-nav-blocked', handleNavBlocked);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
     window.addEventListener('resize', handleResize);
@@ -322,6 +342,7 @@ export function AntiCheatShield({
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('ruslearn-nav-blocked', handleNavBlocked);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
       window.removeEventListener('resize', handleResize);
@@ -470,18 +491,36 @@ export function AntiCheatShield({
       {showWarningModal && !isPaused && !isFinished && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
           <div className="card max-w-md w-full p-6 text-center space-y-4 border-2 border-red-500 bg-red-950/70 shadow-2xl">
-            <div className="text-5xl animate-bounce">🚨</div>
+            <IconBox
+              icon="alert"
+              size={34}
+              boxClass="w-16 h-16 mx-auto rounded-2xl bg-red-500/20 border border-red-400/40 text-red-300"
+            />
             <h3 className="text-xl font-black text-white">
-              {tabSwitches >= 3 ? 'ТЕСТИРОВАНИЕ ЗАБЛОКИРОВАНО!' : 'ОБНАРУЖЕН ВЫХОД / НАРУШЕНИЕ!'}
+              {tabSwitches >= 3 ? 'ВАША ОЦЕНКА: 2 — ВЫ СПИСЫВАЛИ' : 'ОБНАРУЖЕН ВЫХОД / НАРУШЕНИЕ!'}
             </h3>
             <p className="text-xs sm:text-sm text-red-100 leading-relaxed">
-              {warningMsg}
+              {tabSwitches >= 3
+                ? `Лимит нарушений исчерпан (${tabSwitches} / 3). Отчёт со статусом «Списывание» отправлен в журнал учителя.`
+                : warningMsg}
             </p>
 
             {tabSwitches >= 3 ? (
-              <div className="p-3 rounded-xl bg-black/70 border border-red-500 text-xs text-red-200 font-bold">
-                Лимит нарушений исчерпан ({tabSwitches} / 3). Отчёт со статусом 🔴 СПИСЫВАНИЕ отправлен в журнал учителя.
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.click();
+                  isResettingRef.current = true;
+                  try {
+                    localStorage.removeItem(sessionKey);
+                  } catch {}
+                  window.location.reload();
+                }}
+                className="btn-primary w-full py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-red-600 to-rose-600 flex items-center justify-center gap-2"
+              >
+                <SmartIcon icon="reset" size={16} />
+                <span>Начать заново</span>
+              </button>
             ) : (
               <button
                 type="button"
@@ -492,9 +531,10 @@ export function AntiCheatShield({
                     try { await document.documentElement.requestFullscreen(); } catch {}
                   }
                 }}
-                className="btn-primary w-full py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-red-600 to-rose-600"
+                className="btn-primary w-full py-3 text-xs sm:text-sm font-bold bg-gradient-to-r from-red-600 to-rose-600 flex items-center justify-center gap-2"
               >
-                ⛶ Вернуться в защищённый экран ➜
+                <span>Вернуться в защищённый экран</span>
+                <SmartIcon icon="right" size={16} />
               </button>
             )}
           </div>

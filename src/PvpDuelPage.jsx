@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { sounds } from './sounds';
+import { SmartIcon, IconBox, AvatarBadge } from './components/Visuals';
 
 export function PvpDuelPage({ store, setPage }) {
-  const { state, addXP } = store;
+  const { state, addXP, reportAntiCheat } = store;
   const user = state.user;
 
   const [step, setStep] = useState('lobby'); // 'lobby' | 'waiting' | 'battle' | 'victory'
@@ -14,13 +15,21 @@ export function PvpDuelPage({ store, setPage }) {
   const [feedback, setFeedback] = useState(null);
   const [isBotDuel, setIsBotDuel] = useState(false);
   const [botScore, setBotScore] = useState(0);
+  const [turn, setTurn] = useState('player'); // 'player' | 'bot'
+  const [botStatus, setBotStatus] = useState('');
+  const [autoclickerBanned, setAutoclickerBanned] = useState(false);
 
   const pollIntervalRef = useRef(null);
+  const botTimeoutRef = useRef(null);
+  const questionShownAtRef = useRef(Date.now());
+  const fastClicksRef = useRef(0);
+  const clickTimestampsRef = useRef([]);
 
   // Очистка таймеров
   useEffect(() => {
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (botTimeoutRef.current) clearTimeout(botTimeoutRef.current);
     };
   }, []);
 
@@ -75,6 +84,11 @@ export function PvpDuelPage({ store, setPage }) {
     };
     setRoom(mockRoom);
     setBotScore(0);
+    setTurn('player');
+    setBotStatus('');
+    setAutoclickerBanned(false);
+    fastClicksRef.current = 0;
+    clickTimestampsRef.current = [];
     setStep('battle');
     setCurrentQIndex(0);
     prepareQuestion(mockRoom.questions[0]);
@@ -139,48 +153,101 @@ export function PvpDuelPage({ store, setPage }) {
     if (!q) return;
     const shuffled = [...q.opts].sort(() => Math.random() - 0.5);
     setShuffledOptions(shuffled);
+    questionShownAtRef.current = Date.now();
   };
 
-  // Бот делает ходы каждые 2.8 - 4.5 секунды
-  useEffect(() => {
-    if (!isBotDuel || step !== 'battle') return;
-    const botTimer = setInterval(() => {
-      setBotScore(b => {
-        const next = b + 1;
-        if (next >= 10) {
-          clearInterval(botTimer);
-          setStep('victory');
-          sounds.wrong();
-        }
-        return next;
-      });
-    }, 3600);
-    return () => clearInterval(botTimer);
-  }, [isBotDuel, step]);
+  // Пошаговый реалистичный ход бота: 1 ответ твой -> 1 ответ его
+  const runBotTurn = (nextQIdx, currentPlayerScore) => {
+    const q = room?.questions?.[nextQIdx % room.questions.length];
+    // Разное время размышления в зависимости от длины вопроса (от 1.3 до 3.6 сек)
+    const baseMs = q && q.q.length > 30 ? 2000 : 1300;
+    const thinkMs = baseMs + Math.floor(Math.random() * 1700);
 
-  // Ответ игрока
+    setTurn('bot');
+    setBotStatus('ИИ Ломоносов читает задание...');
+
+    if (botTimeoutRef.current) clearTimeout(botTimeoutRef.current);
+    botTimeoutRef.current = setTimeout(() => {
+      // Реалистичная точность ~78% (иногда бот тоже ошибается)
+      const botRight = Math.random() < 0.78;
+      if (botRight) {
+        sounds.click();
+        setBotStatus('ИИ Ломоносов ответил верно (+1 очко)');
+        setBotScore(prev => {
+          const next = prev + 1;
+          if (next >= 10 && currentPlayerScore < 10) {
+            setTimeout(() => {
+              setStep('victory');
+              sounds.wrong();
+            }, 600);
+          }
+          return next;
+        });
+      } else {
+        setBotStatus('ИИ Ломоносов ошибся (0 очков)');
+      }
+
+      setTimeout(() => {
+        setBotStatus('');
+        setTurn('player');
+        setCurrentQIndex(nextQIdx);
+        if (room?.questions) {
+          prepareQuestion(room.questions[nextQIdx % room.questions.length]);
+        }
+      }, 850);
+    }, thinkMs);
+  };
+
+  // Ответ игрока (с защитой от автокликера)
   const handleAnswer = async (choice) => {
+    if (feedback || (isBotDuel && turn !== 'player') || autoclickerBanned) return;
+
+    const now = Date.now();
+    const reactionMs = now - questionShownAtRef.current;
+    clickTimestampsRef.current = clickTimestampsRef.current.filter(t => now - t < 2000);
+    clickTimestampsRef.current.push(now);
+
+    if (reactionMs < 350) {
+      fastClicksRef.current += 1;
+    } else {
+      fastClicksRef.current = Math.max(0, fastClicksRef.current - 1);
+    }
+
+    // Детект автокликера: 3 сверхбыстрых клика (<350 мс) или 5+ кликов за 2 сек
+    if (fastClicksRef.current >= 3 || clickTimestampsRef.current.length >= 5) {
+      sounds.wrong();
+      setAutoclickerBanned(true);
+      if (reportAntiCheat) {
+        reportAntiCheat('AUTOCLICKER_DETECTED', 'PVP-дуэль: зафиксирован автокликер / накрутка XP');
+      }
+      return;
+    }
+
     const q = room?.questions[currentQIndex % room.questions.length];
     if (!q) return;
 
     const isCorrect = choice === q.a;
+    let updatedPlayerScore = room?.host?.score || 0;
+
     if (isCorrect) {
       sounds.correct();
       setFeedback('correct');
 
       if (isBotDuel) {
-        setRoom(r => {
-          const newScore = r.host.score + 1;
-          if (newScore >= 10) {
+        updatedPlayerScore += 1;
+        setRoom(r => ({
+          ...r,
+          host: { ...r.host, score: updatedPlayerScore }
+        }));
+        if (updatedPlayerScore >= 10) {
+          setTimeout(() => {
+            setFeedback(null);
             setStep('victory');
             sounds.levelUp();
             if (addXP) addXP(150, true);
-          }
-          return {
-            ...r,
-            host: { ...r.host, score: newScore }
-          };
-        });
+          }, 450);
+          return;
+        }
       } else {
         // Отправляем очко на сервер
         try {
@@ -204,11 +271,15 @@ export function PvpDuelPage({ store, setPage }) {
     setTimeout(() => {
       setFeedback(null);
       const nextIdx = currentQIndex + 1;
-      setCurrentQIndex(nextIdx);
-      if (room?.questions) {
-        prepareQuestion(room.questions[nextIdx % room.questions.length]);
+      if (isBotDuel) {
+        runBotTurn(nextIdx, updatedPlayerScore);
+      } else {
+        setCurrentQIndex(nextIdx);
+        if (room?.questions) {
+          prepareQuestion(room.questions[nextIdx % room.questions.length]);
+        }
       }
-    }, 250);
+    }, 450);
   };
 
   const myPlayer = room?.host?.id === user?.id ? room?.host : room?.guest || room?.host;
@@ -224,17 +295,16 @@ export function PvpDuelPage({ store, setPage }) {
         >
           ◀ На главную
         </button>
-        <span className="badge bg-purple-500/20 text-purple-300 font-bold">
-          ⚔️ PVP Онлайн-дуэли (до 10 очков)
+        <span className="badge bg-purple-500/20 text-purple-300 font-bold inline-flex items-center gap-1.5">
+          <SmartIcon icon="swords" size={14} />
+          <span>PVP Онлайн-дуэли (до 10 очков)</span>
         </span>
       </div>
 
       {/* LOBBY */}
       {step === 'lobby' && (
         <div className="card p-6 sm:p-8 text-center space-y-6 border-purple-500/40">
-          <div className="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-tr from-purple-600 to-rose-500 flex items-center justify-center text-4xl shadow-2xl shadow-purple-500/30">
-            ⚔️
-          </div>
+          <IconBox icon="swords" size={34} boxClass="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-tr from-purple-600 to-rose-500 text-white shadow-2xl shadow-purple-500/30" />
 
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-white">
@@ -250,7 +320,8 @@ export function PvpDuelPage({ store, setPage }) {
               onClick={handleCreateRoom}
               className="btn-primary w-full py-4 text-sm font-black rounded-2xl flex items-center justify-center gap-2 shadow-xl shadow-purple-600/40"
             >
-              <span>👑</span> Создать дуэль (Получить 4-значный код)
+              <SmartIcon icon="trophy" size={18} />
+              <span>Создать дуэль (Получить 4-значный код)</span>
             </button>
 
             <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
@@ -281,7 +352,8 @@ export function PvpDuelPage({ store, setPage }) {
                 onClick={handleStartBotDuel}
                 className="w-full py-3 rounded-2xl bg-slate-900 border border-purple-500/30 text-xs font-bold text-purple-300 hover:bg-purple-950/40 transition-all flex items-center justify-center gap-2"
               >
-                <span>🤖</span> Тренировочная дуэль с ИИ Ломоносовым (без напарника)
+                <AvatarBadge avatar="bot" size={22} />
+                <span>Тренировочная дуэль с ИИ Ломоносовым (без напарника)</span>
               </button>
             </div>
           </div>
@@ -335,7 +407,7 @@ export function PvpDuelPage({ store, setPage }) {
             <div className="flex items-center justify-between text-xs font-bold">
               {/* You */}
               <div className="flex items-center gap-2">
-                <span className="text-2xl">{myPlayer?.avatar || '🧑‍🎓'}</span>
+                <AvatarBadge avatar={myPlayer?.avatar || '🧑‍🎓'} size={34} />
                 <div>
                   <div className="text-white font-bold">{myPlayer?.name || 'Вы'}</div>
                   <div className="text-purple-400 font-mono text-sm">{myPlayer?.score || 0} / 10</div>
@@ -353,7 +425,7 @@ export function PvpDuelPage({ store, setPage }) {
                   <div className="text-white font-bold">{oppPlayer?.name || 'Соперник'}</div>
                   <div className="text-rose-400 font-mono text-sm">{oppPlayer?.score || 0} / 10</div>
                 </div>
-                <span className="text-2xl">{oppPlayer?.avatar || '🥷'}</span>
+                <AvatarBadge avatar={oppPlayer?.avatar || '🥷'} size={34} />
               </div>
             </div>
 
@@ -372,27 +444,56 @@ export function PvpDuelPage({ store, setPage }) {
           </div>
 
           {/* Question Card */}
-          {room.questions && room.questions[currentQIndex % room.questions.length] && (
+          {autoclickerBanned ? (
+            <div className="card p-6 text-center space-y-4 border-2 border-rose-500 bg-rose-950/50">
+              <IconBox icon="alert" size={32} boxClass="w-16 h-16 mx-auto rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-300" />
+              <h2 className="text-xl font-black text-white">ОБНАРУЖЕН АВТОКЛИКЕР!</h2>
+              <p className="text-xs sm:text-sm text-rose-200">
+                Слишком быстрые клики без чтения задания. Опыт аннулирован, попытка накрутки записана в журнал учителя.
+              </p>
+              <button
+                onClick={() => { sounds.click(); setStep('lobby'); setAutoclickerBanned(false); }}
+                className="btn-primary px-6 py-2.5 text-xs font-bold"
+              >
+                Вернуться в лобби
+              </button>
+            </div>
+          ) : room.questions && room.questions[currentQIndex % room.questions.length] && (
             <div className="card p-6 text-center space-y-6 border-white/10">
-              <div className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                Раунд #{currentQIndex + 1}
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider">
+                <span className="text-gray-400">Раунд #{currentQIndex + 1}</span>
+                {isBotDuel && (
+                  <span className={`px-2.5 py-1 rounded-full ${turn === 'player' ? 'bg-purple-500/20 text-purple-300' : 'bg-amber-500/20 text-amber-300 animate-pulse'}`}>
+                    {turn === 'player' ? 'Твой ход' : 'Ход ИИ Ломоносова'}
+                  </span>
+                )}
               </div>
 
-              <h2 className="text-lg sm:text-xl font-bold text-white leading-relaxed">
-                {room.questions[currentQIndex % room.questions.length].q}
-              </h2>
+              {isBotDuel && turn === 'bot' ? (
+                <div className="py-8 space-y-3">
+                  <AvatarBadge avatar="bot" size={52} className="mx-auto animate-pulse" />
+                  <div className="text-sm font-bold text-amber-300">{botStatus || 'ИИ Ломоносов думает...'}</div>
+                </div>
+              ) : (
+                <>
+                  <h2 className="text-lg sm:text-xl font-bold text-white leading-relaxed">
+                    {room.questions[currentQIndex % room.questions.length].q}
+                  </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {shuffledOptions.map((opt, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleAnswer(opt)}
-                    className="p-5 rounded-2xl text-center text-lg sm:text-xl font-bold bg-white/5 border border-white/15 hover:border-purple-500 hover:bg-purple-950/40 text-white active:scale-95 transition-all shadow-lg"
-                  >
-                    {opt}
-                  </button>
-                ))}
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {shuffledOptions.map((opt, idx) => (
+                      <button
+                        key={idx}
+                        disabled={Boolean(feedback)}
+                        onClick={() => handleAnswer(opt)}
+                        className="p-5 rounded-2xl text-center text-lg sm:text-xl font-bold bg-white/5 border border-white/15 hover:border-purple-500 hover:bg-purple-950/40 text-white active:scale-95 transition-all shadow-lg disabled:opacity-60"
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
 
               {feedback && (
                 <div className="text-xs font-bold animate-fadeIn">
@@ -411,9 +512,11 @@ export function PvpDuelPage({ store, setPage }) {
       {/* VICTORY SCREEN */}
       {step === 'victory' && (
         <div className="card p-8 text-center space-y-6 border-purple-500/40 animate-scaleUp">
-          <div className="text-6xl animate-bounce">
-            {(myPlayer?.score || 0) >= 10 ? '👑' : '💔'}
-          </div>
+          <IconBox
+            icon={(myPlayer?.score || 0) >= 10 ? 'trophy' : 'alert'}
+            size={38}
+            boxClass={`w-20 h-20 mx-auto rounded-3xl border ${(myPlayer?.score || 0) >= 10 ? 'bg-amber-500/20 border-amber-400/40 text-amber-300' : 'bg-rose-500/20 border-rose-400/40 text-rose-300'}`}
+          />
 
           <div>
             <h2 className="text-2xl sm:text-3xl font-black text-white">

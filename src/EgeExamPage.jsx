@@ -723,16 +723,22 @@ export function EgeExamPage({ store }) {
 
             {/* Explanation Toggle */}
             <div className="pt-2 border-t border-white/10 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  sounds.click();
-                  setShowExplanation(prev => ({ ...prev, [currentTask.num]: !prev[currentTask.num] }));
-                }}
-                className="text-xs text-purple-400 hover:text-purple-300 font-bold flex items-center gap-1.5"
-              >
-                <span>💡</span> {showExplanation[currentTask.num] ? 'Скрыть разбор' : 'Показать разбор и ответ'}
-              </button>
+              {isFinished ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.click();
+                    setShowExplanation(prev => ({ ...prev, [currentTask.num]: !prev[currentTask.num] }));
+                  }}
+                  className="text-xs text-purple-400 hover:text-purple-300 font-bold flex items-center gap-1.5"
+                >
+                  <span>💡</span> {showExplanation[currentTask.num] ? 'Скрыть разбор' : 'Показать разбор и ответ'}
+                </button>
+              ) : (
+                <span className="text-xs text-gray-400">
+                  Ответ и разбор появятся после завершения работы
+                </span>
+              )}
 
               {isFinished && results?.taskBreakdown[currentTask.num] && (
                 <div className={`text-xs font-bold px-2.5 py-1 rounded-lg ${
@@ -743,8 +749,8 @@ export function EgeExamPage({ store }) {
               )}
             </div>
 
-            {/* Detailed Explanation Box */}
-            {showExplanation[currentTask.num] && currentTask.explanation && (
+            {/* Detailed Explanation Box (только после завершения) */}
+            {isFinished && showExplanation[currentTask.num] && currentTask.explanation && (
               <div className="p-4 rounded-xl bg-purple-950/30 border border-purple-500/40 text-xs sm:text-sm text-purple-200 space-y-2 animate-fadeIn">
                 <div className="font-bold flex items-center gap-2 text-white">
                   <span>🔑</span> Правильный ответ: <code className="bg-purple-900/60 px-2 py-0.5 rounded text-white font-mono">{currentTask.answer}</code>

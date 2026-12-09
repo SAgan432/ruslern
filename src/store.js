@@ -114,6 +114,11 @@ export function useStore() {
 
   const logout = useCallback(() => {
     sounds.click();
+    try {
+      Object.keys(localStorage).forEach(k => {
+        if (k.startsWith('ruslearn_ac_')) localStorage.removeItem(k);
+      });
+    } catch {}
     setState(prev => persist({ ...defaultState, sound: prev.sound }));
   }, []);
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { sounds } from './sounds';
+import { SmartIcon, IconBox } from './components/Visuals';
 
 export function SettingsModal({ isOpen, onClose, currentTheme, onSelectTheme, store }) {
   const [voices, setVoices] = useState([]);
@@ -56,8 +57,8 @@ export function SettingsModal({ isOpen, onClose, currentTheme, onSelectTheme, st
       <div className="card max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 border-purple-500/50 bg-slate-950 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">⚙️</span>
+          <div className="flex items-center gap-2.5">
+            <IconBox icon="settings" size={20} boxClass="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-400/30 text-purple-300" />
             <div>
               <h2 className="text-lg font-black text-white">Настройки темы и озвучки</h2>
               <p className="text-xs text-gray-400">Персонализируй визуал и голос диктора под себя</p>
@@ -73,8 +74,9 @@ export function SettingsModal({ isOpen, onClose, currentTheme, onSelectTheme, st
 
         {/* Section 1: Смена темы оформления */}
         <div className="space-y-3">
-          <label className="block text-xs font-bold text-purple-300 uppercase tracking-wider">
-            🎨 Выбор темы оформления:
+          <label className="flex items-center gap-1.5 text-xs font-bold text-purple-300 uppercase tracking-wider">
+            <SmartIcon icon="🎨" size={14} />
+            <span>Выбор темы оформления:</span>
           </label>
           <div className="grid grid-cols-2 gap-2.5">
             {themes.map(t => (
@@ -90,7 +92,7 @@ export function SettingsModal({ isOpen, onClose, currentTheme, onSelectTheme, st
                     : 'border-white/10 bg-white/5 hover:bg-white/10 text-gray-300'
                 }`}
               >
-                <span className="text-xl">{t.icon}</span>
+                <IconBox icon={t.icon} size={18} boxClass="w-9 h-9 rounded-xl bg-white/10 text-purple-300" />
                 <div>
                   <div className="text-xs font-bold text-white">{t.name}</div>
                   <div className="text-[10px] text-gray-400 line-clamp-1">{t.desc}</div>
